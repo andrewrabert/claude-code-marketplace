@@ -37,4 +37,6 @@ export class Diff {
 export interface GitRepositories {
   isCommit(dir: Directory, rev: Revision): Promise<boolean>
   hasHead(dir: Directory): Promise<boolean>
+  // `dir`'s path from its repository's top, ending in "/" unless empty, as git rev-parse --show-prefix gives it.
+  prefix(dir: Directory): Promise<string>
 }

@@ -21,9 +21,10 @@ const reviewWrite = async (systems: Systems, edit: Edit, path: string): Promise<
   if (placement === undefined) {
     return writeReviewFailure(path, OUTSIDE_SCOPE)
   }
-  const scope = edit.writeScan(path, placement, await systems.git.hasHead(placement.root))
   const file = edit.nextReviewFile()
   try {
+    const inGit = await systems.git.hasHead(placement.root)
+    const scope = edit.writeScan(path, placement, inGit ? await systems.git.prefix(placement.root) : undefined)
     return (await systems.jevrev.scan(file, scope)) ? writeReviewFindings(path, await systems.jevrev.pending(file)) : undefined
   } catch (error) {
     if (error instanceof Refusal) {

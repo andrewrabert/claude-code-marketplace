@@ -1,7 +1,7 @@
 import { runSandboxTool } from '../application/edit-workflow.ts'
-import { finish, judgeFinding, readSource } from '../application/review-workflow.ts'
+import { finish, judgeFinding, runSourceTool } from '../application/review-workflow.ts'
 import { type Edit, isSandboxTool } from '../domain/agents/edit.ts'
-import { FindingIndex, LineRange, Reason, type Review, SourcePath } from '../domain/agents/review.ts'
+import { FindingIndex, Reason, type Review } from '../domain/agents/review.ts'
 import { Refusal } from '../domain/refusal.ts'
 import { EDIT_AGENT, REVIEW_AGENT } from '../domain/session.ts'
 import type { Systems } from '../domain/systems.ts'
@@ -22,10 +22,12 @@ export const runReviewTool = async (systems: Systems, review: Review, name: stri
     }
     case 'finish':
       return finish(systems, review)
-    case 'read_source': {
-      const path = SourcePath.parse(args.file)
-      return readSource(systems, review, path, LineRange.parse(args.start, args.end))
-    }
+    case 'read_source':
+      return runSourceTool(systems, review, 'read', args)
+    case 'grep_source':
+      return runSourceTool(systems, review, 'grep', args)
+    case 'glob_source':
+      return runSourceTool(systems, review, 'glob', args)
     default:
       throw new Refusal(`${name} is not a tool of ${REVIEW_AGENT}.`)
   }

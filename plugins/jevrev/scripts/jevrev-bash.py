@@ -2,13 +2,15 @@
 # /// script
 # requires-python = ">=3.14"
 # dependencies = [
-#     'bashkit>=0.18.2,<0.19',
+#     'bashkit>=0.22,<0.23',
 # ]
 # ///
 """Run one bash, read, write, or edit tool call in a bashkit sandbox.
 
-Each --root is mounted read-write at its own host path, and --tmp at /tmp;
-everything else is in-memory and gone when the call exits. The tool's
+Each --root is mounted read-write at its own host path, and --tmp at /tmp.
+Or, with --source, that one directory is mounted read-only at /repo, and only
+read, grep and glob run; its symlinks are listed as symlinks and never followed.
+Everything else is in-memory and gone when the call exits. The tool's
 arguments are a JSON object on stdin. The result is printed to stdout; a
 failed call exits 1 with the reason on stderr.
 """
@@ -17,11 +19,13 @@ import argparse
 import asyncio
 import json
 import pathlib
+import shlex
 import sys
 
 import bashkit
 
 MAX_BYTES = 256 * 1024
+SOURCE_MOUNT = "/repo"
 
 
 class UserError(Exception):
@@ -73,20 +77,35 @@ def absolute_path_arg(arguments):
 
 
 class Sandbox:
-    def __init__(self, roots, tmp):
-        self.bash = bashkit.Bash(cwd=str(roots[0]))
-        self.bash.mount(
+    def __init__(self, bash):
+        self.bash = bash
+        self.fs = bash.fs()
+
+    @classmethod
+    def editing(cls, roots, tmp):
+        bash = bashkit.Bash(cwd=str(roots[0]))
+        bash.mount(
             "/tmp",
             bashkit.FileSystem.real(str(tmp), writable=True),
             read_only=False,
         )
         for root in roots:
-            self.bash.mount(
+            bash.mount(
                 str(root),
                 bashkit.FileSystem.real(str(root), writable=True),
                 read_only=False,
             )
-        self.fs = self.bash.fs()
+        return cls(bash)
+
+    @classmethod
+    def reading(cls, source):
+        bash = bashkit.Bash(cwd=SOURCE_MOUNT)
+        bash.mount(
+            SOURCE_MOUNT,
+            bashkit.FileSystem.real(str(source), writable=False),
+            read_only=True,
+        )
+        return cls(bash)
 
     def read_text(self, path):
         if not self.fs.exists(path):
@@ -137,6 +156,57 @@ class Sandbox:
             for i, line in enumerate(text_lines(text)[start:end])
         )
 
+    async def grep_tool(self, arguments):
+        pattern = string_arg(arguments, "pattern")
+        mode = arguments.get("output_mode", "files_with_matches")
+        argv = ["rg"]
+        if mode == "files_with_matches":
+            argv.append("-l")
+        elif mode == "count":
+            argv.append("-c")
+        elif mode == "content":
+            if arguments.get("-n", True):
+                argv.append("-n")
+            for flag in ("-A", "-B", "-C"):
+                lines = uint_arg(arguments, flag)
+                if lines is not None:
+                    argv += [flag, str(lines)]
+        else:
+            raise UserError(
+                "output_mode: expected content, files_with_matches or count"
+            )
+        if bool_arg(arguments, "-i"):
+            argv.append("-i")
+        if arguments.get("glob") is not None:
+            argv += ["--glob", string_arg(arguments, "glob")]
+        argv += ["-e", pattern]
+        if arguments.get("path") is not None:
+            argv.append(string_arg(arguments, "path"))
+        result = await self.bash.execute(shlex.join(argv))
+        output = joined_output(result.stdout, result.stderr, result.exit_code)
+        limit = uint_arg(arguments, "head_limit")
+        if limit:
+            output = "\n".join(output.split("\n")[:limit])
+        return output
+
+    async def glob_tool(self, arguments):
+        pattern = string_arg(arguments, "pattern")
+        base = pathlib.PurePosixPath(arguments.get("path") or SOURCE_MOUNT)
+        found = []
+        pending = [base]
+        while pending:
+            directory = pending.pop()
+            for entry in self.fs.read_dir(str(directory)):
+                path = directory / entry["name"]
+                metadata = entry["metadata"]
+                if metadata["file_type"] == "directory":
+                    pending.append(path)
+                elif path.relative_to(base).full_match(pattern):
+                    found.append((-metadata["modified"], str(path)))
+        if not found:
+            return "No files found"
+        return "\n".join(path for _, path in sorted(found))
+
     async def write_tool(self, arguments):
         path = absolute_path_arg(arguments)
         content = string_arg(arguments, "content")
@@ -170,6 +240,8 @@ class Sandbox:
 TOOLS = {
     "bash": Sandbox.bash_tool,
     "read": Sandbox.read_tool,
+    "grep": Sandbox.grep_tool,
+    "glob": Sandbox.glob_tool,
     "write": Sandbox.write_tool,
     "edit": Sandbox.edit_tool,
 }
@@ -180,35 +252,54 @@ def main():
     parser.add_argument(
         "--root",
         action="append",
-        required=True,
+        default=[],
         type=pathlib.Path,
-        help="a directory to mount read-write; repeatable",
+        help="a directory to mount read-write; repeatable; requires --tmp",
     )
     parser.add_argument(
         "--tmp",
-        required=True,
         type=pathlib.Path,
         help="a directory to mount read-write at /tmp",
     )
+    parser.add_argument(
+        "--source",
+        type=pathlib.Path,
+        help=f"a directory to mount read-only at {SOURCE_MOUNT}, instead of "
+        "--root and --tmp; only read, grep and glob run",
+    )
     parser.add_argument("tool", choices=TOOLS)
     args = parser.parse_args()
-    roots = []
-    for root in args.root:
-        if not root.is_absolute():
-            parser.error(f"{root}: not an absolute path")
-        if not root.is_dir():
-            parser.error(f"{root}: not a directory")
-        roots.append(root.resolve())
-    if not args.tmp.is_absolute() or not args.tmp.is_dir():
-        parser.error(f"{args.tmp}: not an absolute path of a directory")
+
+    def directory(path):
+        if not path.is_absolute():
+            parser.error(f"{path}: not an absolute path")
+        if not path.is_dir():
+            parser.error(f"{path}: not a directory")
+        return path.resolve()
+
+    if args.source is not None:
+        if args.root or args.tmp is not None:
+            parser.error("--source conflicts with --root and --tmp")
+        if args.tool not in ("read", "grep", "glob"):
+            parser.error(
+                f"{args.tool}: --source runs only read, grep and glob"
+            )
+        sandbox = Sandbox.reading(directory(args.source))
+    else:
+        if not args.root or args.tmp is None:
+            parser.error("give --root and --tmp, or --source")
+        if args.tool not in ("bash", "read", "write", "edit"):
+            parser.error(
+                f"{args.tool}: --root runs only bash, read, write and edit"
+            )
+        roots = [directory(root) for root in args.root]
+        sandbox = Sandbox.editing(roots, directory(args.tmp))
     try:
         arguments = json.load(sys.stdin)
         if not isinstance(arguments, dict):
             raise UserError("the arguments are not a JSON object")
-        result = asyncio.run(
-            TOOLS[args.tool](Sandbox(roots, args.tmp.resolve()), arguments)
-        )
-    except (UserError, json.JSONDecodeError) as e:
+        result = asyncio.run(TOOLS[args.tool](sandbox, arguments))
+    except (UserError, json.JSONDecodeError, RuntimeError) as e:
         print(e, file=sys.stderr)
         return 1
     sys.stdout.write(result)

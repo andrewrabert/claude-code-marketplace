@@ -1,18 +1,17 @@
 import {
   COMPLETE_REPLY,
-  excerpt,
   FAILED_BRIEF,
   type FindingIndex,
   gitDirIsNotADirectory,
-  type LineRange,
   notACommit,
   type Reason,
   Review,
   type ReviewRequest,
   type ReviewTarget,
-  type SourcePath,
+  type SourceTool,
   type Verdict,
 } from '../domain/agents/review.ts'
+import type { SandboxArguments } from '../domain/agents/edit.ts'
 import type { AbsolutePath, Directory } from '../domain/files.ts'
 import type { Revision } from '../domain/git.ts'
 import type { Systems } from '../domain/systems.ts'
@@ -55,7 +54,7 @@ export const scanReview = async (systems: Systems, review: Review): Promise<stri
   let found: boolean
   let pending = ''
   try {
-    found = await systems.jevrev.scan(review.file, review.target)
+    found = await systems.jevrev.scan(review.file, review.target, review.checkout)
     if (found) {
       pending = await systems.jevrev.pending(review.file)
     }
@@ -96,7 +95,8 @@ export const finish = async (systems: Systems, review: Review): Promise<string> 
   return COMPLETE_REPLY
 }
 
-export const readSource = async (systems: Systems, review: Review, path: SourcePath, range: LineRange): Promise<string> => {
+// A call in the sandbox that mounts the review's scanned tree read-only.
+export const runSourceTool = async (systems: Systems, review: Review, tool: SourceTool, args: SandboxArguments): Promise<string> => {
   review.ensureOpen()
-  return excerpt(path, range, await systems.jevrev.readLines(review.file, path, range))
+  return systems.sandbox.source(review.checkout, tool, args)
 }

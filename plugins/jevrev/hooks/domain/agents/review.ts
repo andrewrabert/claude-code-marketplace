@@ -1,7 +1,7 @@
 import type { CommitId, GithubRepo, PullRequestNumber } from '../github.ts'
 import type { Diff, Revision } from '../git.ts'
 import type { AbsolutePath, Directory, Workspace } from '../files.ts'
-import { ReviewFile } from '../jevrev.ts'
+import { Checkout, ReviewFile } from '../jevrev.ts'
 import { Refusal } from '../refusal.ts'
 import { REVIEW_AGENT } from '../session.ts'
 
@@ -39,64 +39,8 @@ export class Reason {
   }
 }
 
-export const READ_LINE_LIMIT = 2000
-
-const lineNumber = (value: unknown, key: string): number => {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new Refusal(`${key} must be a positive integer.`)
-  }
-  return value
-}
-
-// A file of a review's source, by a path kept inside the source.
-export class SourcePath {
-  private constructor(private readonly path: string) {}
-
-  static parse(value: unknown): SourcePath {
-    if (value !== undefined && (typeof value !== 'string' || value === '')) {
-      throw new Refusal('file must be a non-empty string.')
-    }
-    const given = typeof value === 'string' ? value : ''
-    const parts = given.split('/').filter(part => part !== '' && part !== '.')
-    if (given === '' || given.startsWith('/') || parts.includes('..')) {
-      throw new Refusal('file must be a path relative to the source, without "..".')
-    }
-    return new SourcePath(parts.join('/'))
-  }
-
-  get segments(): readonly string[] {
-    return this.path.split('/')
-  }
-
-  toString(): string {
-    return this.path
-  }
-}
-
-// The lines of a file one read returns, at most READ_LINE_LIMIT of them.
-export class LineRange {
-  private constructor(
-    readonly start: number,
-    readonly end: number,
-  ) {}
-
-  static parse(start: unknown, end: unknown): LineRange {
-    const first = start === undefined ? 1 : lineNumber(start, 'start')
-    const last = Math.min(end === undefined ? Number.MAX_SAFE_INTEGER : lineNumber(end, 'end'), first + READ_LINE_LIMIT - 1)
-    if (last < first) {
-      throw new Refusal('end must not be before start.')
-    }
-    return new LineRange(first, last)
-  }
-
-  toString(): string {
-    return `${this.start}..${this.end}`
-  }
-}
-
-// The numbered lines of a read.
-export const excerpt = (path: SourcePath, range: LineRange, lines: string): string =>
-  lines || `${path} has no lines in ${range}.`
+// A tool of the review's read-only sandbox, by the name the sandbox script gives it.
+export type SourceTool = 'read' | 'grep' | 'glob'
 
 // What a jevrev:review input asks for, before its git dir and pull request are looked up.
 export type ReviewRequest =
@@ -137,6 +81,8 @@ type Phase =
 export class Review {
   readonly kind = 'review'
   readonly file: ReviewFile
+  // The scanned tree, which the agent's sandbox mounts read-only.
+  readonly checkout: Checkout
   private phase: Phase = { name: 'judging' }
 
   constructor(
@@ -144,6 +90,7 @@ export class Review {
     readonly workspace: Workspace,
   ) {
     this.file = ReviewFile.in(workspace, 'review.redb')
+    this.checkout = Checkout.in(workspace, 'tree')
   }
 
   get postsToPullRequest(): boolean {

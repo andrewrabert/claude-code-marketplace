@@ -38,11 +38,6 @@
       "description": "Review pull requests in a sandbox using local .md files (`$STANDARDS_DIR`, default `${CLAUDE_PLUGIN_DATA}/standards`)"
     },
     {
-      "name": "jev",
-      "source": "./plugins/jev",
-      "description": "Review code, text and surface specs against my standards with jev: a reviewing edit agent, an audit agent, and a scan tool"
-    },
-    {
       "name": "surface-tools",
       "source": "./plugins/surface-tools",
       "description": "Agent that justifies every node of a surface-spec capture, each request carrying only the current node's prompt and the justify tool's name and schema; logs every exchange through its proxy to JSONL when SURFACE_TOOLS_PROXY_LOG names a file"

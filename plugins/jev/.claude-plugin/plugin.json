@@ -1,8 +1,0 @@
-{
-  "name": "jev",
-  "description": "Review code, text and surface specs against my standards with jev: a reviewing edit agent, an audit agent, and a scan tool",
-  "version": "2026.11.04.0",
-  "author": {
-    "name": "Andrew Rabert"
-  }
-}

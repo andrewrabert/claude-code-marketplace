@@ -1,5 +1,6 @@
 import type { AbsolutePath, Directory, Workspace } from '../files.ts'
-import { ReviewFile } from '../jevrev.ts'
+import { type Checkout, ReviewFile } from '../jevrev.ts'
+import type { SourceTool } from './review.ts'
 import { Refusal } from '../refusal.ts'
 
 export class Instructions {
@@ -44,7 +45,7 @@ export const isSandboxTool = (name: string): name is SandboxTool => SANDBOX_TOOL
 const isWriteTool = (tool: SandboxTool): boolean => tool === 'write' || tool === 'edit'
 
 // What jev reviews after a write: the file's changes from HEAD in a git
-// repository, else the whole file.
+// repository, by its path from the repository's top, else the whole file.
 export type WriteScan =
   | { readonly kind: 'file-changes'; readonly root: Directory; readonly path: string }
   | { readonly kind: 'file'; readonly path: string }
@@ -75,8 +76,11 @@ export class Edit {
     return isWriteTool(tool) && typeof filePath === 'string' ? filePath.replace(/\/+$/, '') : undefined
   }
 
-  writeScan(path: string, placement: Placement, inGit: boolean): WriteScan {
-    return inGit ? { kind: 'file-changes', root: placement.root, path: placement.path } : { kind: 'file', path }
+  // `prefix` is the placement root's path from its git repository's top, when it is in one with a HEAD.
+  writeScan(path: string, placement: Placement, prefix: string | undefined): WriteScan {
+    return prefix === undefined
+      ? { kind: 'file', path }
+      : { kind: 'file-changes', root: placement.root, path: `${prefix}${placement.path}` }
   }
 
   nextReviewFile(): ReviewFile {
@@ -94,4 +98,6 @@ export type SandboxArguments = Readonly<Record<string, unknown>>
 
 export interface Sandbox {
   run(scope: Scope, workspace: Workspace, tool: SandboxTool, args: SandboxArguments): Promise<string>
+  // A call in a sandbox that mounts `checkout` read-only, for a review agent.
+  source(checkout: Checkout, tool: SourceTool, args: SandboxArguments): Promise<string>
 }
