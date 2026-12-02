@@ -8,10 +8,10 @@ import {
   Review,
   type ReviewRequest,
   type ReviewTarget,
+  type SourceArguments,
   type SourceTool,
   type Verdict,
 } from '../domain/agents/review.ts'
-import type { SandboxArguments } from '../domain/agents/edit.ts'
 import type { AbsolutePath, Directory } from '../domain/files.ts'
 import type { Revision } from '../domain/git.ts'
 import type { Systems } from '../domain/systems.ts'
@@ -96,7 +96,7 @@ export const finish = async (systems: Systems, review: Review): Promise<string> 
 }
 
 // A call in the sandbox that mounts the review's scanned tree read-only.
-export const runSourceTool = async (systems: Systems, review: Review, tool: SourceTool, args: SandboxArguments): Promise<string> => {
+export const runSourceTool = async (systems: Systems, review: Review, tool: SourceTool, args: SourceArguments): Promise<string> => {
   review.ensureOpen()
-  return systems.sandbox.source(review.checkout, tool, args)
+  return systems.sandbox.run(review.checkout, tool, args)
 }

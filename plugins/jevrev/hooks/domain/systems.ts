@@ -1,4 +1,4 @@
-import type { Sandbox } from './agents/edit.ts'
+import type { Sandbox } from './agents/review.ts'
 import type { FileSystem } from './files.ts'
 import type { GitRepositories } from './git.ts'
 import type { Github } from './github.ts'

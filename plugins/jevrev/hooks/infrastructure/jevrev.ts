@@ -1,13 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Jevrev, ScanScope } from '../domain/jevrev.ts'
+import type { ReviewTarget } from '../domain/agents/review.ts'
+import type { Jevrev } from '../domain/jevrev.ts'
 import { Refusal } from '../domain/refusal.ts'
 import { output, MAX_RUN } from './shell.ts'
 
-// A gitignore pattern matching exactly `path`, relative to the repository's top.
-const exactPattern = (path: string): string => `/${path.replace(/[\\*?[\]!#]/g, char => `\\${char}`)}`
-
-const scanArgs = (scope: ScanScope): readonly string[] => {
+const scanArgs = (scope: ReviewTarget): readonly string[] => {
   switch (scope.kind) {
     case 'github':
       return ['scan-github', scope.repo.slug, '--pr', `${scope.pr}`, '--github-host', scope.repo.host]
@@ -15,10 +13,6 @@ const scanArgs = (scope: ScanScope): readonly string[] => {
       return ['scan-git', '--repository', `${scope.dir}`, '--diff', `${scope.diff}`]
     case 'local-full':
       return ['scan-git', '--repository', `${scope.dir}`, '--rev', `${scope.head}`]
-    case 'file-changes':
-      return ['scan-git', '--repository', `${scope.root}`, '--diff', 'HEAD', '--include', exactPattern(scope.path)]
-    case 'file':
-      return ['scan', scope.path]
   }
 }
 
@@ -33,7 +27,7 @@ export function jevrev($: EngineInterface): Jevrev {
   return {
     // jevrev exits 0 with no findings, 1 with findings and 2 on an error.
     scan: async (file, scope, checkout) => {
-      const argv = [...scanArgs(scope), ...(checkout === undefined ? [] : ['--checkout', `${checkout}`])]
+      const argv = [...scanArgs(scope), '--checkout', `${checkout}`]
       const ran = await $.process.run(['jevrev', '--review', `${file}`, ...argv], MAX_RUN)
       if (ran.exitCode !== 0 && ran.exitCode !== 1) {
         throw new Refusal(`jevrev ${argv[0]} failed: ${output(ran)}`)

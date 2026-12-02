@@ -1,24 +1,14 @@
 import type { Register } from 'claude-code'
 
-import { openEdit } from './application/edit-workflow.ts'
 import { openReview, scanReview } from './application/review-workflow.ts'
 import { DUPLICATE_REVIEW_REFUSAL, type Review } from './domain/agents/review.ts'
 import { taskOf } from './application/task-lookup.ts'
 import { Refusal } from './domain/refusal.ts'
-import { AgentCall, AgentId, isAgentType, isResumable, RESUME_REFUSAL, type Task, Tasks } from './domain/session.ts'
+import { AgentCall, AgentId, isReviewAgentType, RESUME_REFUSAL, REVIEW_AGENT, Tasks } from './domain/session.ts'
 import { createSystems } from './infrastructure/systems.ts'
-import { runEditTool, runReviewTool } from './interface/commands.ts'
-import { parseAgentPrompt, PROMPT_FORMATS } from './interface/inputs.ts'
-import {
-  EDIT_TOOL_NAMES,
-  EDIT_TOOLS,
-  ENVELOPE_KEYS,
-  ownerOf,
-  REVIEW_TOOL_NAMES,
-  REVIEW_TOOLS,
-  TOOL_PATTERN,
-  TOOL_PREFIX,
-} from './interface/tools.ts'
+import { runReviewTool } from './interface/commands.ts'
+import { parseAgentPrompt, PROMPT_FORMAT } from './interface/inputs.ts'
+import { ENVELOPE_KEYS, REVIEW_TOOL_NAMES, REVIEW_TOOLS, TOOL_PATTERN, TOOL_PREFIX } from './interface/tools.ts'
 
 const tasks = new Tasks()
 
@@ -62,44 +52,34 @@ const withOutcome = (block: Block): Block => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    for (const tool of [...REVIEW_TOOLS, ...EDIT_TOOLS]) {
+    for (const tool of REVIEW_TOOLS) {
       await $.tool.register(tool)
     }
     return started
   })
 
-  // A jevrev agent's prompt is its input: checked here, before the agent
-  // starts, and replaced by its task's brief.
+  // A review agent's prompt is its input: checked here, before the agent
+  // starts, and replaced by its review's brief once the scan runs.
   on('agent.spawn', async ($, e, next) => {
     const type = e.subagentType
     if (e.resume !== undefined) {
-      if (tasks.isReviewAgent(e.resume.agentId) || !isResumable(type)) {
+      if (tasks.isReviewAgent(e.resume.agentId) || isReviewAgentType(type)) {
         return { deny: RESUME_REFUSAL }
       }
       return next(e)
     }
-    if (!isAgentType(type)) {
+    if (!isReviewAgentType(type)) {
       return next(e)
     }
     const systems = createSystems($)
-    let task: Task
+    let task: Review
     try {
-      const asked = parseAgentPrompt(type, e.prompt)
-      task = asked.kind === 'review' ? await openReview(systems, asked.request) : await openEdit(systems, asked.request)
+      task = await openReview(systems, parseAgentPrompt(e.prompt))
     } catch (error) {
       if (error instanceof Refusal) {
-        return { deny: `${type} takes a prompt of ${PROMPT_FORMATS[type]}: ${error.message}.` }
+        return { deny: `${type} takes a prompt of ${PROMPT_FORMAT}: ${error.message}.` }
       }
       throw error
-    }
-    if (task.kind === 'edit') {
-      const spawned = await next({ ...e, prompt: task.brief() })
-      if (spawned.agentId === undefined) {
-        await systems.fileSystem.removeWorkspaces([task.workspace])
-        return spawned
-      }
-      tasks.record(AgentId.of(spawned.agentId), AgentCall.of(e.tool_use_id), e.name, task)
-      return spawned
     }
     // A review runs in the background under the exact prompt it was called
     // with, which its opening row carries until session.append briefs it.
@@ -123,7 +103,7 @@ export const register: Register = on => {
     tasks.record(AgentId.of(spawned.agentId), AgentCall.of(e.tool_use_id), e.name, task)
     return spawned
   }).catch((_, e, next) =>
-    next.called || (!isAgentType(e.subagentType) && !(e.resume !== undefined && tasks.isReviewAgent(e.resume.agentId)))
+    next.called || (!isReviewAgentType(e.subagentType) && !(e.resume !== undefined && tasks.isReviewAgent(e.resume.agentId)))
       ? next(e)
       : { deny: `${e.subagentType} spawn check failed: ${next.error.message ?? next.error.kind}.` },
   )
@@ -142,13 +122,10 @@ export const register: Register = on => {
     const systems = createSystems($)
     const task = await taskOf(systems.runtime, tasks, e.agentId === undefined ? undefined : AgentId.of(e.agentId))
     try {
-      if (task?.kind === 'review' && REVIEW_TOOL_NAMES.has(name)) {
+      if (task !== undefined && REVIEW_TOOL_NAMES.has(name)) {
         return { result: await runReviewTool(systems, task, name, args) }
       }
-      if (task?.kind === 'edit' && EDIT_TOOL_NAMES.has(name)) {
-        return { result: await runEditTool(systems, task, name, args) }
-      }
-      return { deny: `only a ${ownerOf(name)} agent can use ${name}.` }
+      return { deny: `only a ${REVIEW_AGENT} agent can use ${name}.` }
     } catch (error) {
       if (error instanceof Refusal) {
         return { deny: error.message }

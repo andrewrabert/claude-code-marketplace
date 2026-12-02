@@ -1,7 +1,7 @@
 {
   "name": "jevrev",
-  "description": "Review code with jev: a review agent that confirms or rejects each finding of a pull request or local git dir and posts the confirmed ones on the pull request, and an edit agent whose every write jev reviews",
-  "version": "2026.12.02.0",
+  "description": "Review code with jev: a review agent that confirms or rejects each finding of a pull request or local git dir and posts the confirmed ones on the pull request",
+  "version": "2026.12.02.1",
   "author": {
     "name": "Andrew Rabert"
   }

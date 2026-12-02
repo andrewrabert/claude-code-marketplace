@@ -1,4 +1,3 @@
-import type { Edit } from './agents/edit.ts'
 import type { Review } from './agents/review.ts'
 import type { Workspace } from './files.ts'
 
@@ -6,19 +5,11 @@ export const PLUGIN = 'jevrev'
 
 export const REVIEW_AGENT = `${PLUGIN}:review` as const
 
-export const EDIT_AGENT = `${PLUGIN}:edit` as const
+export const isReviewAgentType = (type: string | undefined): boolean => type === REVIEW_AGENT
 
-export type AgentType = typeof REVIEW_AGENT | typeof EDIT_AGENT
-
-export const isAgentType = (type: string | undefined): type is AgentType =>
-  type === REVIEW_AGENT || type === EDIT_AGENT
-
-// A review's outcome is settled once its first run ends; an edit agent resumes with its sandbox.
-export const isResumable = (type: string): boolean => type !== REVIEW_AGENT
-
+// A review's outcome is settled once its first run ends.
 export const RESUME_REFUSAL = `a ${REVIEW_AGENT} agent cannot be resumed; spawn a new one.`
 
-export type Task = Review | Edit
 
 // An agent loop of this session, as the engine names it.
 export class AgentId {
@@ -46,12 +37,12 @@ export class AgentCall {
   }
 }
 
-// The tasks of this session's jevrev agents, by agent, by the call that
+// The reviews of this session's jevrev agents, by agent, by the call that
 // spawned each review, and by every id and name a review agent is addressed by.
 // A running review is held by the exact prompt it was spawned with, until its
 // completion notification; one not yet briefed is held by it too.
 export class Tasks {
-  private readonly byAgent = new Map<string, Task>()
+  private readonly byAgent = new Map<string, Review>()
   private readonly reviewsByCall = new Map<string, Review>()
   private readonly reviewAddresses = new Set<string>()
   private readonly runningReviews = new Map<string, Review>()
@@ -85,18 +76,16 @@ export class Tasks {
     return review
   }
 
-  record(agent: AgentId, call: AgentCall, name: string | undefined, task: Task): void {
-    this.byAgent.set(`${agent}`, task)
-    if (task.kind === 'review') {
-      this.reviewsByCall.set(`${call}`, task)
-      this.reviewAddresses.add(`${agent}`)
-      if (name !== undefined) {
-        this.reviewAddresses.add(name)
-      }
+  record(agent: AgentId, call: AgentCall, name: string | undefined, review: Review): void {
+    this.byAgent.set(`${agent}`, review)
+    this.reviewsByCall.set(`${call}`, review)
+    this.reviewAddresses.add(`${agent}`)
+    if (name !== undefined) {
+      this.reviewAddresses.add(name)
     }
   }
 
-  of(agent: AgentId): Task | undefined {
+  of(agent: AgentId): Review | undefined {
     return this.byAgent.get(`${agent}`)
   }
 
@@ -109,9 +98,9 @@ export class Tasks {
     return this.reviewsByCall.get(`${call}`)
   }
 
-  // Forgets every task, giving back their workspaces.
+  // Forgets every review, giving back their workspaces.
   clear(): Workspace[] {
-    const workspaces = [...this.byAgent.values()].map(task => task.workspace)
+    const workspaces = [...this.byAgent.values()].map(review => review.workspace)
     this.byAgent.clear()
     this.reviewsByCall.clear()
     this.reviewAddresses.clear()

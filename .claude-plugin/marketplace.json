@@ -45,7 +45,7 @@
     {
       "name": "jevrev",
       "source": "./plugins/jevrev",
-      "description": "Review code with jev: a review agent that confirms or rejects each finding of a pull request or local git dir and posts the confirmed ones on the pull request, and an edit agent whose every write jev reviews"
+      "description": "Review code with jev: a review agent that confirms or rejects each finding of a pull request or local git dir and posts the confirmed ones on the pull request"
     }
   ]
 }

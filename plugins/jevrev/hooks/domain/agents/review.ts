@@ -42,6 +42,14 @@ export class Reason {
 // A tool of the review's read-only sandbox, by the name the sandbox script gives it.
 export type SourceTool = 'read' | 'grep' | 'glob'
 
+// A sandbox tool call's arguments, which the sandbox checks itself.
+export type SourceArguments = Readonly<Record<string, unknown>>
+
+// Runs a review agent's tool calls in a sandbox that mounts its checkout read-only.
+export interface Sandbox {
+  run(checkout: Checkout, tool: SourceTool, args: SourceArguments): Promise<string>
+}
+
 // What a jevrev:review input asks for, before its git dir and pull request are looked up.
 export type ReviewRequest =
   | { readonly kind: 'github'; readonly repo: GithubRepo; readonly pr: PullRequestNumber }

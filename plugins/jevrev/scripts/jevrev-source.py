@@ -5,14 +5,12 @@
 #     'bashkit>=0.22,<0.23',
 # ]
 # ///
-"""Run one bash, read, write, or edit tool call in a bashkit sandbox.
+"""Run one read, grep or glob tool call in a bashkit sandbox.
 
-Each --root is mounted read-write at its own host path, and --tmp at /tmp.
-Or, with --source, that one directory is mounted read-only at /repo, and only
-read, grep and glob run; its symlinks are listed as symlinks and never followed.
-Everything else is in-memory and gone when the call exits. The tool's
-arguments are a JSON object on stdin. The result is printed to stdout; a
-failed call exits 1 with the reason on stderr.
+SOURCE is mounted read-only at /repo; a symlink leading out of it is not
+followed. Everything else is in-memory and gone when the call exits. The
+tool's arguments are a JSON object on stdin. The result is printed to stdout;
+a failed call exits 1 with the reason on stderr.
 """
 
 import argparse
@@ -82,22 +80,6 @@ class Sandbox:
         self.fs = bash.fs()
 
     @classmethod
-    def editing(cls, roots, tmp):
-        bash = bashkit.Bash(cwd=str(roots[0]))
-        bash.mount(
-            "/tmp",
-            bashkit.FileSystem.real(str(tmp), writable=True),
-            read_only=False,
-        )
-        for root in roots:
-            bash.mount(
-                str(root),
-                bashkit.FileSystem.real(str(root), writable=True),
-                read_only=False,
-            )
-        return cls(bash)
-
-    @classmethod
     def reading(cls, source):
         bash = bashkit.Bash(cwd=SOURCE_MOUNT)
         bash.mount(
@@ -113,25 +95,6 @@ class Sandbox:
         if self.fs.stat(path)["file_type"] != "file":
             raise UserError("Illegal operation on a directory")
         return self.fs.read_file(path).decode(errors="replace")
-
-    def write_text(self, path, content):
-        existed = self.fs.exists(path)
-        if existed and self.fs.stat(path)["file_type"] != "file":
-            raise UserError("Illegal operation on a directory")
-        try:
-            self.fs.mkdir(
-                str(pathlib.PurePosixPath(path).parent), recursive=True
-            )
-            self.fs.write_file(path, content.encode())
-        except Exception as e:
-            raise UserError(f"{path}: {e}") from e
-        return existed
-
-    async def bash_tool(self, arguments):
-        command = string_arg(arguments, "command")
-        string_arg(arguments, "description")
-        result = await self.bash.execute(command)
-        return joined_output(result.stdout, result.stderr, result.exit_code)
 
     async def read_tool(self, arguments):
         path = absolute_path_arg(arguments)
@@ -207,93 +170,25 @@ class Sandbox:
             return "No files found"
         return "\n".join(path for _, path in sorted(found))
 
-    async def write_tool(self, arguments):
-        path = absolute_path_arg(arguments)
-        content = string_arg(arguments, "content")
-        if self.write_text(path, content):
-            return f"The file {path} has been updated successfully."
-        return f"File created successfully at: {path}"
-
-    async def edit_tool(self, arguments):
-        path = absolute_path_arg(arguments)
-        old = string_arg(arguments, "old_string")
-        new = string_arg(arguments, "new_string")
-        replace_all = bool_arg(arguments, "replace_all")
-        if old == new:
-            raise UserError(
-                "No changes to make: old_string and new_string are exactly the same."
-            )
-        text = self.read_text(path)
-        count = text.count(old)
-        if count == 0:
-            raise UserError("String to replace not found in file.")
-        if not replace_all and count > 1:
-            raise UserError(
-                f"Found {count} matches of the string to replace, but "
-                "replace_all is false. Set replace_all to true, or give "
-                "more context to identify one instance."
-            )
-        self.write_text(path, text.replace(old, new))
-        return f"The file {path} has been updated successfully."
-
-
 TOOLS = {
-    "bash": Sandbox.bash_tool,
     "read": Sandbox.read_tool,
     "grep": Sandbox.grep_tool,
     "glob": Sandbox.glob_tool,
-    "write": Sandbox.write_tool,
-    "edit": Sandbox.edit_tool,
 }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--root",
-        action="append",
-        default=[],
+        "source",
         type=pathlib.Path,
-        help="a directory to mount read-write; repeatable; requires --tmp",
-    )
-    parser.add_argument(
-        "--tmp",
-        type=pathlib.Path,
-        help="a directory to mount read-write at /tmp",
-    )
-    parser.add_argument(
-        "--source",
-        type=pathlib.Path,
-        help=f"a directory to mount read-only at {SOURCE_MOUNT}, instead of "
-        "--root and --tmp; only read, grep and glob run",
+        help=f"the directory to mount read-only at {SOURCE_MOUNT}",
     )
     parser.add_argument("tool", choices=TOOLS)
     args = parser.parse_args()
-
-    def directory(path):
-        if not path.is_absolute():
-            parser.error(f"{path}: not an absolute path")
-        if not path.is_dir():
-            parser.error(f"{path}: not a directory")
-        return path.resolve()
-
-    if args.source is not None:
-        if args.root or args.tmp is not None:
-            parser.error("--source conflicts with --root and --tmp")
-        if args.tool not in ("read", "grep", "glob"):
-            parser.error(
-                f"{args.tool}: --source runs only read, grep and glob"
-            )
-        sandbox = Sandbox.reading(directory(args.source))
-    else:
-        if not args.root or args.tmp is None:
-            parser.error("give --root and --tmp, or --source")
-        if args.tool not in ("bash", "read", "write", "edit"):
-            parser.error(
-                f"{args.tool}: --root runs only bash, read, write and edit"
-            )
-        roots = [directory(root) for root in args.root]
-        sandbox = Sandbox.editing(roots, directory(args.tmp))
+    if not args.source.is_absolute() or not args.source.is_dir():
+        parser.error(f"{args.source}: not an absolute path of a directory")
+    sandbox = Sandbox.reading(args.source.resolve())
     try:
         arguments = json.load(sys.stdin)
         if not isinstance(arguments, dict):
