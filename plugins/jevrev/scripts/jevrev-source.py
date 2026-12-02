@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.14"
 # dependencies = [
-#     'bashkit>=0.22,<0.23',
+#     'bashkit>=0.21,<0.23',
 # ]
 # ///
 """Run one read, grep or glob tool call in a bashkit sandbox.
