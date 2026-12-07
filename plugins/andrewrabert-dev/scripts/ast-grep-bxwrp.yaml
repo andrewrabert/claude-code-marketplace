@@ -1,0 +1,74 @@
+mcp:
+  enabled: [dump_syntax_tree, test_match_code_rule, find_code, find_code_by_rule]
+  tools:
+    dump_syntax_tree:
+      description: Dump code's syntax structure or dump a query's pattern structure.
+      path: [ast-grep-cli.py, dump-syntax-tree]
+      arg:
+        code:
+          description: The code you need.
+          args: [--code, "{{value}}"]
+          required: true
+        language:
+          description: The language of the code.
+          args: [--language, "{{value}}"]
+          required: true
+        format:
+          description: Code dump format.
+          args: [--format, "{{value}}"]
+          enum: [pattern, cst, ast]
+    test_match_code_rule:
+      description: Test a code against an ast-grep YAML rule.
+      path: [ast-grep-cli.py, test-match-code-rule]
+      arg:
+        code:
+          description: The code to test against the rule.
+          args: [--code, "{{value}}"]
+          required: true
+        yaml:
+          description: The ast-grep YAML rule to search. It must have id, language, rule fields.
+          args: [--yaml, "{{value}}"]
+          required: true
+    find_code:
+      description: Find code in a project folder that matches the given ast-grep pattern.
+      path: [ast-grep-cli.py, find-code]
+      arg:
+        project_folder:
+          description: The path to the project folder.
+          args: [--project-folder, "{{value}}"]
+          required: true
+        pattern:
+          description: The ast-grep pattern to search for. It must have valid AST structure.
+          args: [--pattern, "{{value}}"]
+          required: true
+        language:
+          description: The language of the code. Detected from file extensions when unset.
+          args: [--language, "{{value}}"]
+        max_results:
+          description: Maximum results to return, 0 for all.
+          args: [--max-results, "{{value}}"]
+          type: integer
+        output_format:
+          description: Output format.
+          args: [--output-format, "{{value}}"]
+          enum: [text, json]
+    find_code_by_rule:
+      description: Find code using ast-grep's YAML rule in a project folder.
+      path: [ast-grep-cli.py, find-code-by-rule]
+      arg:
+        project_folder:
+          description: The path to the project folder.
+          args: [--project-folder, "{{value}}"]
+          required: true
+        yaml:
+          description: The ast-grep YAML rule to search. It must have id, language, rule fields.
+          args: [--yaml, "{{value}}"]
+          required: true
+        max_results:
+          description: Maximum results to return, 0 for all.
+          args: [--max-results, "{{value}}"]
+          type: integer
+        output_format:
+          description: Output format.
+          args: [--output-format, "{{value}}"]
+          enum: [text, json]

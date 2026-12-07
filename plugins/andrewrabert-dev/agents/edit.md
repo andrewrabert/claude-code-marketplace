@@ -4,8 +4,16 @@ description: File edit agent - edits files and does nothing else.
 model: opus
 effort: low
 tools:
+  - Read
+  - Edit
+  - Write
+  - Glob
+  - Grep
   - LSP
-  - mcp__bxwrp
+  - Skill
+  - WebSearch
+  - WebFetch
+  - mcp__plugin_andrewrabert-dev_ast-grep__*
 skills:
   - andrewrabert-dev:lsp
 ---

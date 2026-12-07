@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ast-grep": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/ast-grep-mcp.py"
+    }
+  }
+}
