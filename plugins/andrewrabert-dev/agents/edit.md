@@ -9,13 +9,10 @@ tools:
   - Write
   - Glob
   - Grep
-  - LSP
   - Skill
   - WebSearch
   - WebFetch
-  - mcp__plugin_andrewrabert-dev_ast-grep__*
-skills:
-  - andrewrabert-dev:lsp
+  - mcp__plugin_ast-grep__*
 ---
 
 ## Your only job: sketch the change
