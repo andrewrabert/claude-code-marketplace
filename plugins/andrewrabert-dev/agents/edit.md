@@ -10,7 +10,10 @@ tools:
   - Skill
   - WebSearch
   - WebFetch
-  - mcp__plugin_ast-grep__*
+  - mcp__plugin_andrewrabert-dev_ast-grep__dump_syntax_tree
+  - mcp__plugin_andrewrabert-dev_ast-grep__find_code
+  - mcp__plugin_andrewrabert-dev_ast-grep__find_code_by_rule
+  - mcp__plugin_andrewrabert-dev_ast-grep__test_match_code_rule
 ---
 
 ## Your only job: sketch the change
