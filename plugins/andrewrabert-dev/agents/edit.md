@@ -1,8 +1,6 @@
 ---
 name: edit
 description: File edit agent - edits files and does nothing else.
-model: opus
-effort: low
 tools:
   - Read
   - Edit
